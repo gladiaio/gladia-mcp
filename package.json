@@ -55,7 +55,7 @@
     "prepublishOnly": "npm run check"
   },
   "dependencies": {
-    "@gladiaio/sdk": "^2.1.0",
+    "@gladiaio/sdk": "^2.2.1",
     "@modelcontextprotocol/server": "^2.0.0",
     "zod": "^4.6.7"
   },
