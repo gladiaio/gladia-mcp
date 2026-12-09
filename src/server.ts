@@ -80,6 +80,35 @@ export interface CreateServerOptions {
   version?: string;
   resolveLocalFile?: ResolveLocalFile;
   logger?: Logger;
+  /** Gladia API base URL the SDK clients use. Defaults to the SDK default. */
+  apiUrl?: string;
+}
+
+const defaultApiUrl = "https://api.gladia.io";
+
+class ListUrlError extends Error {
+  readonly userFacing = true;
+
+  constructor(apiOrigin: string) {
+    super(
+      `url must be a pagination link returned by this server's Gladia API (${apiOrigin}). Use next, first or current from a previous list response.`,
+    );
+    this.name = "ListUrlError";
+  }
+}
+
+/**
+ * The SDK sends the API key on every list request, including to a caller-supplied
+ * pagination `url`. Only accept links on the configured API origin, so the key
+ * never leaves it, whatever the installed SDK version does.
+ */
+function assertApiListUrl(
+  input: ListTranscriptionsInput,
+  apiOrigin: string,
+): void {
+  if (input.url !== undefined && new URL(input.url).origin !== apiOrigin) {
+    throw new ListUrlError(apiOrigin);
+  }
 }
 
 function jsonContent(value: unknown): { type: "text"; text: string } {
@@ -118,6 +147,7 @@ export function createServer(options: CreateServerOptions): McpServer {
   );
   const resolveLocal = options.resolveLocalFile ?? resolveAllowedLocalFile;
   const logger = options.logger ?? defaultLogger;
+  const apiOrigin = new URL(options.apiUrl ?? defaultApiUrl).origin;
 
   server.registerTool(
     "delete_live_transcription",
@@ -285,6 +315,7 @@ export function createServer(options: CreateServerOptions): McpServer {
     async (input): Promise<CallToolResult> => {
       const startedAt = Date.now();
       try {
+        assertApiListUrl(input, apiOrigin);
         const output = await options.liveClient.list(asLiveListParams(input));
         logger({
           tool: "list_live_transcriptions",
@@ -320,6 +351,7 @@ export function createServer(options: CreateServerOptions): McpServer {
     async (input): Promise<CallToolResult> => {
       const startedAt = Date.now();
       try {
+        assertApiListUrl(input, apiOrigin);
         const output = await options.client.list(asListParams(input));
         logger({
           tool: "list_pre_recorded_transcriptions",

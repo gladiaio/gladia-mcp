@@ -14,6 +14,7 @@ try {
       client,
       liveClient,
       localFileRoots: config.localFileRoots,
+      ...(config.apiUrl ? { apiUrl: config.apiUrl } : {}),
     }),
   );
   console.error("Gladia MCP server running on stdio");

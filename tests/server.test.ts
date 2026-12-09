@@ -531,6 +531,57 @@ describe("Gladia MCP server", () => {
     expect(liveApi.list).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "https://attacker.example/v2/pre-recorded?offset=20",
+    "https://api.gladia.io.attacker.example/v2/pre-recorded",
+    "https://api.gladia.io:8443/v2/pre-recorded",
+    "https://eu.api.gladia.io/v2/pre-recorded",
+  ])("never sends a list url outside the configured API: %s", async (url) => {
+    for (const name of [
+      "list_pre_recorded_transcriptions",
+      "list_live_transcriptions",
+    ]) {
+      const result = await client.callTool({ name, arguments: { url } });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain("https://api.gladia.io");
+    }
+    expect(api.list).not.toHaveBeenCalled();
+    expect(liveApi.list).not.toHaveBeenCalled();
+  });
+
+  it("follows list urls on a custom API origin", async () => {
+    const customServer = createServer({
+      client: api,
+      liveClient: liveApi,
+      localFileRoots: ["/allowed"],
+      logger,
+      apiUrl: "https://eu.api.gladia.io/",
+    });
+    const customClient = new Client({ name: "custom", version: "1.0.0" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    await customServer.connect(serverTransport);
+    await customClient.connect(clientTransport);
+
+    const nextUrl = "https://eu.api.gladia.io/v2/pre-recorded?offset=20";
+    const allowed = await customClient.callTool({
+      name: "list_pre_recorded_transcriptions",
+      arguments: { url: nextUrl },
+    });
+    const defaultHost = await customClient.callTool({
+      name: "list_live_transcriptions",
+      arguments: { url: "https://api.gladia.io/v2/live?offset=20" },
+    });
+
+    expect(allowed.isError).not.toBe(true);
+    expect(api.list).toHaveBeenCalledWith({ url: nextUrl });
+    expect(defaultHost.isError).toBe(true);
+    expect(liveApi.list).not.toHaveBeenCalled();
+
+    await customClient.close();
+    await customServer.close();
+  });
+
   it("serves dynamic and static resources", async () => {
     const dynamic = await client.readResource({
       uri: `gladia://pre-recorded/${jobId}`,
